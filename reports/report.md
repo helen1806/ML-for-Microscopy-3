@@ -46,6 +46,11 @@ Figure: `figures/error_cost_coverage.png`. Decision trace: `decision_trace.csv`.
 - Only 12 test regions: all percentages are coarse.
 
 ## 6. Reproduce
+Trained models (30 `.pt` files):
+https://drive.google.com/drive/folders/1FaXHWOjQNshxBOOP4Cke7H3b8Ph-KHZa?usp=sharing
+Put them in the work folder (Colab: `MyDrive/michack_models_v2`; local: `results/stop_policy/`;
+or set the `STOP_POLICY_DIR` environment variable). Missing models are trained automatically.
+
 ```
 uv pip install -r requirements.txt -r requirements-extra.txt
 python scripts/train_ensembles.py      # loads saved models, trains missing ones

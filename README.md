@@ -14,7 +14,7 @@
 > | Method code (settings in `config.py`) | [src/stop_policy/](src/stop_policy/) |
 > | Command-line pipeline | `scripts/train_ensembles.py` → `scripts/make_inner_records.py` → `scripts/run_policy.py` |
 > | Tests | [tests/test_stop_policy.py](tests/test_stop_policy.py) |
-> | Trained models (30 × `.pt`) | _link to be added_ — without them the notebook trains the missing models (GPU recommended) |
+> | Trained models (30 × `.pt`) | [Google Drive folder](https://drive.google.com/drive/folders/1FaXHWOjQNshxBOOP4Cke7H3b8Ph-KHZa?usp=sharing) — put the `.pt` files in the work folder (Colab: `MyDrive/michack_models_v2`, local: `results/stop_policy/`, or set `STOP_POLICY_DIR`); without them the notebook trains the missing models (GPU recommended) |
 >
 > **Run locally:** `uv pip install -r requirements.txt -r requirements-extra.txt`, then `python scripts/download_data.py` and the three scripts above. The starter package `src/reliable_sem` is unchanged; the original challenge description follows below.
 
