@@ -48,7 +48,9 @@ TOL = 5.0                # official tolerance in percentage points
 T_HEADLINE = 5           # accept if |BSE - SE| <= 5 pp; fixed in advance
 T_LIST = (3, 5, 8, 10, 15, None)   # None = accept all
 N_SEEDS = 20             # random-upgrade control seeds
-UPGRADE_FRACTION = 0.5   # random-upgrade control: share of regions given bse_high
+UPGRADE_FRACTION = 0.5   # default share of regions given bse_high (the original control)
+UPGRADE_FRACTIONS = (0.25, 0.5, 0.75, 1.0)   # declared budgets for the random-upgrade control
+EXAMPLE_MARGIN = 2.0     # pp: "se_low helped" if the answer beats bse_low alone by at least this
 
 # ---------------- locations ----------------
 COLAB_DRIVE_DIR = "/content/drive/MyDrive/michack_models_v2"

@@ -7,7 +7,7 @@ each specimen, then across specimens). Nothing here uses torch.
 import numpy as np
 
 from . import config as C
-from .policy import policy_name
+from .policy import pick_examples, policy_name, random_name
 
 
 # ---------------- per-view errors and uncertainty signals ----------------
@@ -88,20 +88,31 @@ def _num(x):
     return "  n/a" if x is None else f"{x:5.2f}"
 
 
-def print_results(S, t_list=C.T_LIST, n_seeds=C.N_SEEDS):
+def random_summary(S, fraction, n_seeds=C.N_SEEDS):
+    """Distribution over seeds of the random-upgrade control at one budget."""
+    ss = [S[random_name(fraction, s)] for s in range(n_seeds)]
+    mae = [s["mae_pp"] for s in ss]
+    ious = [s["iou"] for s in ss if s["iou"] is not None]
+    return dict(mae_mean=float(np.mean(mae)), mae_min=float(np.min(mae)), mae_max=float(np.max(mae)),
+                wrong_stop_all=float(np.mean([s["wrong_stop_fraction_of_all"] for s in ss])),
+                iou=float(np.mean(ious)) if ious else None, cost=float(np.mean([s["cost_proxy"] for s in ss])))
+
+
+def print_results(S, t_list=C.T_LIST, n_seeds=C.N_SEEDS, upgrade_fractions=C.UPGRADE_FRACTIONS):
     def line(name, s):
-        print(f"{name:20s} MAE {_num(s['mae_pp'])} | coverage {s['coverage']:.0%} | wrong-stop of accepted "
-              f"{_pct(s['wrong_stop_fraction_of_accepted']):>4s} | of all {s['wrong_stop_fraction_of_all']:.0%}"
-              f" | cost {s['cost_proxy']:,.0f}")
+        print(f"{name:22s} MAE {_num(s['mae_pp'])} | IoU {_num(s['iou'])} | coverage {s['coverage']:4.0%} | "
+              f"wrong-stop of accepted {_pct(s['wrong_stop_fraction_of_accepted']):>4s} | "
+              f"of all {s['wrong_stop_fraction_of_all']:4.0%} | cost {s['cost_proxy']:,.0f}")
 
     print("=== RESULTS (official summarize: within metal, then across metals) ===")
     for p in ["training_mean", "always_low", "always_high"] + [policy_name(t) for t in t_list]:
         line(p, S[p])
-    rmae = [S[f"random_upgrade_s{s}"]["mae_pp"] for s in range(n_seeds)]
-    rws = [S[f"random_upgrade_s{s}"]["wrong_stop_fraction_of_all"] for s in range(n_seeds)]
-    print(f"{'random_upgrade x' + str(n_seeds):20s} MAE mean {np.mean(rmae):.2f} (min {np.min(rmae):.2f}, "
-          f"max {np.max(rmae):.2f}) | coverage 100% | wrong-stop {np.mean(rws):.0%} | "
-          f"cost {S['random_upgrade_s0']['cost_proxy']:,.0f}")
+    print(f"--- random upgrades to bse_high, {n_seeds} seeds per declared budget ---")
+    for f in upgrade_fractions:
+        r = random_summary(S, f, n_seeds)
+        print(f"{'random_b' + str(round(f * 100)) + '%':22s} MAE mean {r['mae_mean']:5.2f} (min {r['mae_min']:.2f}, "
+              f"max {r['mae_max']:.2f}) | IoU {_num(r['iou'])} | coverage 100% | "
+              f"wrong-stop {r['wrong_stop_all']:.0%} | cost {r['cost']:,.0f}")
 
 
 def print_per_specimen(S, t=C.T_HEADLINE):
@@ -119,16 +130,21 @@ def print_trace(trace, t=C.T_HEADLINE):
               f"{r['decision']:>8s} {r['answer_pct']:7.1f} {r['true_pct']:6.1f} {r['error_pp']:5.1f}")
 
 
-def plot_error_cost_coverage(S, t_list=C.T_LIST, t_headline=C.T_HEADLINE, n_seeds=C.N_SEEDS, out_path=None):
+def plot_error_cost_coverage(S, t_list=C.T_LIST, t_headline=C.T_HEADLINE, n_seeds=C.N_SEEDS,
+                             upgrade_fractions=C.UPGRADE_FRACTIONS, out_path=None):
     import matplotlib.pyplot as plt
 
     fig, ax = plt.subplots(1, 2, figsize=(13, 4.5))
     for p, mk in [("training_mean", "s"), ("always_low", "o"), ("always_high", "^"), ("ours_accept_all", "*")]:
         ax[0].scatter(S[p]["cost_proxy"], S[p]["mae_pp"], marker=mk, s=90, label=p)
         ax[1].scatter(S[p]["coverage"], S[p]["mae_pp"], marker=mk, s=90, label=p)
-    rmae = [S[f"random_upgrade_s{s}"]["mae_pp"] for s in range(n_seeds)]
-    ax[0].scatter([S["random_upgrade_s0"]["cost_proxy"]] * n_seeds, rmae, alpha=.3,
-                  label=f"random_upgrade ({n_seeds} seeds)")
+    for k, f in enumerate(upgrade_fractions):
+        mae = [S[random_name(f, s)]["mae_pp"] for s in range(n_seeds)]
+        cost = S[random_name(f, 0)]["cost_proxy"]
+        ax[0].scatter([cost] * n_seeds, mae, alpha=.25, c="tab:gray",
+                      label=f"random upgrades, budgets {', '.join(f'{round(x * 100)}%' for x in upgrade_fractions)} "
+                            f"({n_seeds} seeds each)" if k == 0 else None)
+        ax[0].scatter(cost, np.mean(mae), marker="_", s=200, c="k")
     pts = [(t, S[policy_name(t)]["coverage"], S[policy_name(t)]["mae_pp"]) for t in t_list
            if S[policy_name(t)]["mae_pp"] is not None]
     ax[1].plot([p[1] for p in pts], [p[2] for p in pts], "k-o", label="ours (T = 3..15, all)")
@@ -149,3 +165,20 @@ def plot_error_cost_coverage(S, t_list=C.T_LIST, t_headline=C.T_HEADLINE, n_seed
     if out_path:
         fig.savefig(out_path, dpi=150, bbox_inches="tight")
     return fig
+
+
+def print_examples(trace, tol=C.TOL):
+    """Report-ready list of regions where the extra view helped, and where the policy failed."""
+    titles = {"se_low_helped": "Extra view (se_low) HELPED: averaged answer better than bse_low alone",
+              "se_low_hurt": "Extra view (se_low) HURT: averaged answer worse than bse_low alone",
+              "caught_error": f"CAUGHT: bse_low alone was off by > {tol:g} pp and the policy abstained",
+              "confident_wrong": f"CONFIDENT WRONG STOP: accepted but off by > {tol:g} pp",
+              "needless_abstain": f"NEEDLESS ABSTAIN: abstained although within {tol:g} pp"}
+    ex = pick_examples(trace, tol)
+    for key, title in titles.items():
+        print(f"\n--- {title} ({len(ex[key])}) ---")
+        for t in ex[key]:
+            print(f"  {t['roi']:30s} true {t['true_pct']:5.1f} | bse_low {t['bse_low_pct']:5.1f} "
+                  f"(err {t['err_bse_low_pp']:4.1f}) | se_low {t['se_low_pct']:5.1f} (err {t['err_se_low_pp']:4.1f}) "
+                  f"| answer err {t['error_pp']:4.1f} | disagree {t['disagree_pp']:4.1f} -> {t['decision']}")
+    return ex

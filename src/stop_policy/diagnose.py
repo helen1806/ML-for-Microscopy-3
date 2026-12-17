@@ -79,3 +79,44 @@ def show_cases(dataset, ensembles, device, cases=CASES, modality="BSE", out_dir=
             vals, counts = np.unique(names[sel], return_counts=True)
             share = ", ".join(f"{n} {c / sel.sum():.0%}" for n, c in sorted(zip(vals, counts), key=lambda x: -x[1]))
             print(f"  {kind}: {sel.mean() * 100:.1f}% of image -> really: {share}")
+
+
+def _error_rgb(pred, truth):
+    err = np.zeros(truth.shape + (3,))
+    err[pred & truth] = [1, 1, 1]; err[pred & ~truth] = [1, 0, 0]; err[~pred & truth] = [0, 0.4, 1]
+    return err
+
+
+def show_trace_examples(dataset, ensembles, device, examples, kinds=("se_low_helped", "caught_error", "confident_wrong"),
+                        per_kind=1, out_dir=None):
+    """Figures for report examples picked by policy.pick_examples (worst case of each kind first).
+
+    Row: bse_low image, se_low image, true mask, bse_low errors, se_low errors
+    (red = extra carbide, blue = missed carbide).
+    """
+    import matplotlib.pyplot as plt
+
+    region_of = {r["roi"]: r for r in dataset.regions}
+    sort_key = {"se_low_helped": lambda t: t["err_bse_low_pp"] - t["error_pp"],
+                "caught_error": lambda t: t["err_bse_low_pp"],
+                "confident_wrong": lambda t: t["error_pp"]}
+    for kind in kinds:
+        chosen = sorted(examples.get(kind, []), key=sort_key.get(kind, lambda t: t["error_pp"]), reverse=True)[:per_kind]
+        for t in chosen:
+            r = region_of[t["roi"]]
+            truth = dataset.label(r["roi"])
+            img_b, img_s = dataset.image(r["roi"], C.FIRST_VIEW), dataset.image(r["roi"], C.SECOND_VIEW)
+            m_b, _ = ensemble_mask(ensembles[("BSE", r["specimen"])], img_b, device)
+            m_s, _ = ensemble_mask(ensembles[("SE", r["specimen"])], img_s, device)
+            fig, ax = plt.subplots(1, 5, figsize=(20, 4))
+            panels = [(img_b, f"{C.FIRST_VIEW} image"), (img_s, f"{C.SECOND_VIEW} image"), (truth, "TRUE mask"),
+                      (_error_rgb(m_b, truth), f"{C.FIRST_VIEW} errors ({t['bse_low_pct']:.1f}%)"),
+                      (_error_rgb(m_s, truth), f"{C.SECOND_VIEW} errors ({t['se_low_pct']:.1f}%)")]
+            for a, (im, title) in zip(ax, panels):
+                a.imshow(im, cmap="gray" if im.ndim == 2 else None); a.set_title(title); a.axis("off")
+            fig.suptitle(f"{kind}: {t['roi']} | true {t['true_pct']:.1f}% | answer {t['answer_pct']:.1f}% "
+                         f"(err {t['error_pp']:.1f} pp) | disagreement {t['disagree_pp']:.1f} pp -> {t['decision']}")
+            plt.tight_layout()
+            if out_dir:
+                fig.savefig(f"{out_dir}/example_{kind}_{t['roi']}.png", dpi=120, bbox_inches="tight")
+            plt.show()

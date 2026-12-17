@@ -10,7 +10,7 @@ import pytest
 from stop_policy import config as C
 from stop_policy.data import normalise
 from stop_policy.evaluate import inner_summary, paired_table
-from stop_policy.policy import combine, decide, make_row, policy_name, random_upgrade_sets
+from stop_policy.policy import combine, decide, iou, make_row, pick_examples, policy_name, random_name, random_upgrade_sets
 
 
 # ---------------- decision rule ----------------
@@ -52,6 +52,32 @@ def test_policy_never_requests_high_dwell():
 
 def test_headline_threshold_equals_tolerance():
     assert C.T_HEADLINE == C.TOL and C.T_HEADLINE in C.T_LIST
+
+
+def test_random_upgrade_budgets():
+    for frac, k in [(0.25, 1), (0.5, 2), (0.75, 3), (1.0, 4)]:
+        assert all(len(s) == k for s in random_upgrade_sets(4, 3, frac))
+    assert random_name(0.25, 7) == "random_upgrade_b25_s7"
+
+
+def test_iou():
+    a = np.array([[1, 1], [0, 0]], bool)
+    b = np.array([[1, 0], [0, 0]], bool)
+    assert iou(a, b) == pytest.approx(0.5)
+    assert iou(np.zeros((2, 2), bool), np.zeros((2, 2), bool)) == 1.0
+
+
+def _trace(roi, err_low, err_avg, decision):
+    return dict(roi=roi, err_bse_low_pp=err_low, error_pp=err_avg, decision=decision)
+
+
+def test_pick_examples():
+    ex = pick_examples([_trace("helped", 9, 2, "ACCEPT"), _trace("caught", 8, 7, "ABSTAIN"),
+                        _trace("wrong", 6, 6, "ACCEPT"), _trace("needless", 1, 1, "ABSTAIN")])
+    assert [t["roi"] for t in ex["se_low_helped"]] == ["helped"]
+    assert [t["roi"] for t in ex["caught_error"]] == ["caught"]
+    assert [t["roi"] for t in ex["confident_wrong"]] == ["wrong"]
+    assert [t["roi"] for t in ex["needless_abstain"]] == ["needless"]
 
 
 # ---------------- data ----------------

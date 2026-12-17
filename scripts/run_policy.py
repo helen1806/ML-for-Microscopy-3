@@ -2,7 +2,7 @@
 
 Needs the 30 saved models (run scripts/train_ensembles.py first).
 Writes policy_rows.csv, decision_trace.csv, summary.json and
-error_cost_coverage.png to the work dir.
+figures/error_cost_coverage.png to the work dir, and prints report examples.
 
     python scripts/run_policy.py
     python scripts/run_policy.py --dir /content/drive/MyDrive/michack_models_v2
@@ -20,7 +20,8 @@ from reliable_sem.benchmark import summarize  # noqa: E402
 from reliable_sem.core import Dataset  # noqa: E402
 
 from stop_policy import config as C  # noqa: E402
-from stop_policy.evaluate import plot_error_cost_coverage, print_per_specimen, print_results, print_trace  # noqa: E402
+from stop_policy.evaluate import (  # noqa: E402
+    plot_error_cost_coverage, print_examples, print_per_specimen, print_results, print_trace)
 from stop_policy.policy import run_policies  # noqa: E402
 from stop_policy.records_io import write_csv  # noqa: E402
 from stop_policy.train import fold_ensembles  # noqa: E402
@@ -43,12 +44,14 @@ def main():
     print_results(S)
     print_per_specimen(S)
     print_trace(trace)
+    print_examples(trace)
 
     write_csv(folder / "policy_rows.csv", rows)
     write_csv(folder / "decision_trace.csv", trace)
     (folder / "summary.json").write_text(json.dumps(S, indent=2, default=float) + "\n")
-    plot_error_cost_coverage(S, out_path=folder / "error_cost_coverage.png")
-    print("\nsaved policy_rows.csv, decision_trace.csv, summary.json, error_cost_coverage.png to", folder)
+    (folder / "figures").mkdir(exist_ok=True)
+    plot_error_cost_coverage(S, out_path=folder / "figures" / "error_cost_coverage.png")
+    print("\nsaved policy_rows.csv, decision_trace.csv, summary.json, figures/error_cost_coverage.png to", folder)
 
 
 if __name__ == "__main__":
