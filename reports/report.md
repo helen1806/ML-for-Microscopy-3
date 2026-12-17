@@ -1,0 +1,55 @@
+# Know when to stop: report (DRAFT OUTLINE)
+
+> Outline only. Numbers below come from the reported Colab run (Step 6) and
+> must be checked against `summary.json` / `decision_trace.csv` before submitting.
+
+## 1. Task and data
+- Eutectic-carbide area fraction, high-Cr cast iron, 48-image public subset
+  (3 specimens x 4 regions x 4 views), Zenodo DOI 10.5281/zenodo.21931379 (CC BY 4.0).
+- Protocol: 3 specimen-held-out folds, tolerance 5 pp, equal-weight macro over specimens,
+  official `Replay` cost and `summarize`.
+
+## 2. Method
+- Detector: U-Net (GroupNorm, base 16), 5-seed ensembles, separate BSE and SE models
+  (settings: `src/stop_policy/config.py`).
+- Policy: `bse_low` -> `se_low` -> answer = mean; accept if |BSE - SE| <= 5 pp, else abstain.
+- Why this signal: on inner records (training specimens only) disagreement correlated
+  0.77 with error; ensemble spread did not (test: 0.04).
+
+## 3. Results (official summarize)
+| policy | MAE (pp) | coverage | wrong stop / accepted | wrong stop / all | cost |
+|---|---|---|---|---|---|
+| training_mean | 14.26 | 100% | | | |
+| always_low | | 100% | | | |
+| always_high | | 100% | | | 10,905,190 |
+| random_upgrade x20 | 7.14 (6.65-7.53) | 100% | | | 5,662,310 |
+| ours_accept_all | 6.26 | 100% | 58% | 58% | 838,861 |
+| **ours_T5** | **4.40** | **50%** | **33%** | **25%** | 838,861 |
+
+Coverage curve: T3 25%/3.81, T5 50%/4.40, T8 58%/4.66, T10 75%/4.77, T15 83%/5.53.
+
+Per specimen (T5): AsCast 25% / 2.58; Q980_0h_WC 75% / 7.23; Q980_9h_AC 50% / 3.37.
+
+Figure: `figures/error_cost_coverage.png`. Decision trace: `decision_trace.csv`.
+
+## 4. Diagnosis
+- Retained austenite (only in Q980_0h_WC) is predicted as carbide, so BSE and SE agree
+  and are both wrong: all 3 wrong stops come from that specimen.
+- Boundary convention (dark rims) causes smaller systematic errors.
+
+## 5. Limitations (state honestly)
+- The request step is fixed, not adaptive; high-dwell views are never used.
+- Disagreement is a ranking signal, not a calibrated uncertainty.
+- An error shared by both detectors (shared bias) is not detected.
+- The training recipe (Step 1.5) was designed after seeing the earlier Step 1.4 test results.
+- Inner checks used 3-member ensembles; final models use 5.
+- Only 12 test regions: all percentages are coarse.
+
+## 6. Reproduce
+```
+uv pip install -r requirements.txt -r requirements-extra.txt
+python scripts/train_ensembles.py      # loads saved models, trains missing ones
+python scripts/make_inner_records.py   # inner records + summary
+python scripts/run_policy.py           # policy, controls, trace, plot
+```
+or run `notebooks/02_know_when_to_stop.ipynb` top to bottom.
