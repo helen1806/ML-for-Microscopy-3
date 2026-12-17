@@ -1,5 +1,25 @@
 # Know when to stop
 
+> ## Our submission: BSE + SE disagreement policy
+>
+> [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/helen1806/ML-for-Microscopy-3/blob/main/notebooks/02_know_when_to_stop.ipynb)
+>
+> **Method.** U-Net ensembles (5 seeds, GroupNorm), trained separately on BSE and SE images of the training specimens. For each region: request `bse_low`, then `se_low`; answer = the average of the two carbide fractions; **accept if they differ by at most 5 pp, otherwise abstain**. High-dwell views are never requested.
+>
+> **Headline (3 specimen-held-out folds, official `summarize`):** 50% coverage, 4.40 pp MAE on accepted regions, wrong stops 33% of accepted / 25% of all, cost 838,861 per region (always-high: 10,905,190; random upgrades ×20: 7.14 pp MAE). Full results, decision trace and limitations: [reports/report.md](reports/report.md).
+>
+> | What | Where |
+> |---|---|
+> | Executable notebook (run top to bottom) | [notebooks/02_know_when_to_stop.ipynb](notebooks/02_know_when_to_stop.ipynb) |
+> | Method code (settings in `config.py`) | [src/stop_policy/](src/stop_policy/) |
+> | Command-line pipeline | `scripts/train_ensembles.py` → `scripts/make_inner_records.py` → `scripts/run_policy.py` |
+> | Tests | [tests/test_stop_policy.py](tests/test_stop_policy.py) |
+> | Trained models (30 × `.pt`) | _link to be added_ — without them the notebook trains the missing models (GPU recommended) |
+>
+> **Run locally:** `uv pip install -r requirements.txt -r requirements-extra.txt`, then `python scripts/download_data.py` and the three scripts above. The starter package `src/reliable_sem` is unchanged; the original challenge description follows below.
+
+---
+
 **Can an SEM workflow tell when a microstructure measurement is reliable—and when another image would help?**
 
 A challenge for [Microscopy Hackathon 3](https://kaliningroup.github.io/mic_hackathon_3/). Measure the **eutectic-carbide area fraction** in high-chromium cast iron, then decide whether to accept the measurement, request another recorded view, or abstain.
